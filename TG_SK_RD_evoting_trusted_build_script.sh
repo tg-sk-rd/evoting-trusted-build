@@ -71,17 +71,26 @@ MAVEN_VERSION="3.9.11"
 # Docker registry used during compilation
 DOCKER_REGISTRY="registry.gitlab.com/swisspost-evoting/e-voting/evoting-e2e-dev"
 
-# Repositories to clone: each entry is "<branch> <git-url>"
+# Repositories to clone: each entry is "<branch> <git-url> [<target-dir>]"
 # The branch name matches the release tag of that component.
+# <target-dir> is optional; it is only needed when the same repository is
+# cloned twice in different versions.
 REPOSITORIES=(
     "e-voting-${EV_RELEASE}             git@gitlab.com:swisspost-evoting/e-voting/e-voting.git"
     "e-voting-libraries-1.6.2.3   git@gitlab.com:swisspost-evoting/e-voting/e-voting-libraries.git"
+    # Release 1.6.2.3 only: data-integration-service 2.10.2.1 and
+    # pdf-verification-service 1.6.2.1 depend on e-voting-libraries 1.6.2.1.
+    # Both versions are installed into ~/.m2; Maven picks the right one.
+    "e-voting-libraries-1.6.2.1   git@gitlab.com:swisspost-evoting/e-voting/e-voting-libraries.git e-voting-libraries-1.6.2.1"
     "crypto-primitives-ts-1.6.2.1 git@gitlab.com:swisspost-evoting/crypto-primitives/crypto-primitives-ts.git"
     "crypto-primitives-1.6.2.1    git@gitlab.com:swisspost-evoting/crypto-primitives/crypto-primitives.git"
     "data-integration-service-2.10.2.1 git@gitlab.com:swisspost-evoting/e-voting/data-integration-service.git"
     "verifier-1.7.2.4             git@gitlab.com:swisspost-evoting/verifier/verifier.git"
     "pdf-verification-service-1.6.2.1 git@gitlab.com:swisspost-evoting/e-voting/pdf-verification-service.git"
     "testdata-1.6.2.1             git@gitlab.com:swisspost-evoting/e-voting/testdata.git"
+    # Release 1.6.2.3 only: pdf-verification-service 1.6.2.1 depends on
+    # testdata 1.6.2.0.
+    "testdata-1.6.2.0             git@gitlab.com:swisspost-evoting/e-voting/testdata.git testdata-1.6.2.0"
 )
 
 # Projects and their build order (Maven builds each with -f <name>)
@@ -89,7 +98,9 @@ PROJECTS=(
     "crypto-primitives"
     "crypto-primitives-ts"
     "testdata"
+    "testdata-1.6.2.0"             # release 1.6.2.3 only, see REPOSITORIES
     "e-voting-libraries"
+    "e-voting-libraries-1.6.2.1"   # release 1.6.2.3 only, see REPOSITORIES
     "e-voting"
     "data-integration-service"
     "verifier"
@@ -251,11 +262,12 @@ clone_repositories() {
     git config --global core.longpaths true
 
     for repo in "${REPOSITORIES[@]}"; do
-        local branch url
+        local branch url dir
         branch=$(echo "$repo" | awk '{print $1}')
         url=$(echo "$repo"    | awk '{print $2}')
+        dir=$(echo "$repo"    | awk '{print $3}')   # optional target directory
         echo "    Cloning ${branch} from ${url}..."
-        git clone -b "$branch" --single-branch "$url" || log_error "${BASH_LINENO[0]}" "$?"
+        git clone -b "$branch" --single-branch "$url" ${dir:+"$dir"} || log_error "${BASH_LINENO[0]}" "$?"
     done
 
     echo "    Done."
@@ -276,6 +288,13 @@ compile_projects() {
 
     for project in "${PROJECTS[@]}"; do
         echo "    Building: ${project}"
+
+        # Release 1.6.2.3 only: testdata 1.6.2.0 pins JDK 25.0.4.1. It only
+        # packages test resources (nothing is compiled), so the JDK version
+        # does not affect its content. Skip just the Java version check.
+        local extra=()
+        [[ "$project" == "testdata-1.6.2.0" ]] && extra=(-Denforcer.skipRules=requireJavaVersion)
+
         mvn clean install \
             -f "$project" \
             -DskipTests \
@@ -283,6 +302,7 @@ compile_projects() {
             -DskipHashGeneration \
             --no-transfer-progress \
             -e \
+            "${extra[@]}" \
             || log_error "${BASH_LINENO[0]}" "$?"
     done
 
