@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # E-Voting Compilation and Hash Generation Script
-# Version: 1.6.2.3
+# Version: 1.6.2.4
 # =============================================================================
 #
 # PURPOSE
@@ -60,7 +60,7 @@ LOG_FILE="${EVOTING_FOLDER}/$(date '+%Y%m%d_%H%M')_build.log"
 CANTON="TG"
 
 # E-Voting release
-EV_RELEASE="1.6.2.3"
+EV_RELEASE="1.6.2.4"
 
 # Tool versions
 JAVA_VERSION="25.0.5.1+2"
